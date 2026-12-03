@@ -1,5 +1,5 @@
 /* Jeremina service worker: 화면 파일과 폰트·SDK만 캐시. 데이터(Firestore, 로그인, 환율) 요청은 그대로 통과. */
-const CACHE = 'jeremina-v34';
+const CACHE = 'jeremina-v35';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png?v=4', './apple-touch-icon.png?v=4'];
 const STATIC_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'www.gstatic.com', 'cdn.jsdelivr.net'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting())); });
@@ -32,7 +32,10 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.getNotifications().then(list => {
     let prev = [];
     list.forEach(n => { prev = prev.concat((n.data && n.data.items) || [{ t: n.title, b: n.body }]); n.close(); });
-    const items = [{ t: title, b: body }].concat(prev).slice(0, 8);
+    const tag = d.tag || '';
+    /* drop what this notice replaces: the same notice again, and last night's "Tomorrow" once this morning's "Today" arrives */
+    prev = prev.filter(i => !(tag && i.g === tag) && !(tag.startsWith('am:') && String(i.g || '').startsWith('pm:')) && !(tag.startsWith('am:') && /^\S+ Tomorrow ·/.test(i.t || '')));
+    const items = [{ t: title, b: body, g: tag }].concat(prev).slice(0, 8);
     const one = items.length === 1;
     return self.registration.showNotification(one ? title : '💛 ' + items.length + ' new in Jeremina', {
       body: one ? body : items.map(i => i.t + (i.b ? ' — ' + i.b : '')).join('\n'),
