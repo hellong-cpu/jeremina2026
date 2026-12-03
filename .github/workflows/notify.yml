@@ -46,6 +46,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/notify.yml/dispatches" -f ref=main && echo "Next run started."
+      # Backup: if the 5-minute relay died (e.g. GitHub lost a machine), a scheduled run restarts it.
+      - name: Restart the relay if it stopped
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/notify.yml/runs?event=workflow_dispatch&per_page=20" --jq '[.workflow_runs[]|select(.status!="completed")]|length')
+          if [ "$n" = "0" ]; then
+            gh api -X POST "repos/${{ github.repository }}/actions/workflows/notify.yml/dispatches" -f ref=main && echo "Relay restarted."
+          else
+            echo "Relay is running."
+          fi
       # GitHub turns off scheduled workflows after 60 days without repo activity.
       - name: Keep schedule alive
         if: always()
