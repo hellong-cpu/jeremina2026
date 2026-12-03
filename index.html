@@ -1698,8 +1698,8 @@ var tt=null;
 function toast(msg){var el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){el.classList.remove('show')},2000)}
 
 /* ================= Version ================= */
-var APPV='33';
-var BUILT='Nov 30, 2026 6:05 PM';
+var APPV='34';
+var BUILT='Dec 4, 2026 8:30 AM';
 var APP_URL='https://hellong-cpu.github.io/jeremina2026/';
 function inviteLink(){return APP_URL+'?join='+spaceId()}
 
@@ -1859,7 +1859,11 @@ function watchSpace(sid){
     var nm=myName();if(nm&&!(space.names&&space.names[user.uid]))upd['names.'+user.uid]=nm;
     if(Object.keys(upd).length)fsdb.collection('spaces').doc(sid).update(upd).catch(function(){});
     if(!started){started=true;colsReady={};loadSeen();SHC.forEach(function(c){spUnsubs.push(fsdb.collection('spaces').doc(sid).collection(c).onSnapshot({includeMetadataChanges:true},function(snap){
-      S[c]=snap.docs.map(function(x){var o=Object.assign({},x.data());o.id=x.id;return o});
+      var docs=snap.docs.map(function(x){var o=Object.assign({},x.data());o.id=x.id;return o});
+      /* A snapshot from the phone's offline copy can be older than what's on screen.
+         Never let it hide items we already have — only the server's answer may remove things. */
+      if(snap.metadata.fromCache){var ids={};docs.forEach(function(x){ids[x.id]=1});(S[c]||[]).forEach(function(x){if(!ids[x.id])docs.push(x)})}
+      S[c]=docs;
       if(!snap.metadata.fromCache){colsReady[c]=true;trySeed()}
       syncState='on';save();render();if(form&&(form.kind==='day'||(form.kind==='promise'&&c==='promises'&&!form.d._pad)||form.kind==='ptrash'))drawSheetKeep();
     },function(){syncState='error';redraw()}))})}
