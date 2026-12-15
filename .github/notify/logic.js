@@ -95,6 +95,8 @@ function diffChanges(space, known, docs, recentMs) {
       const created = +x.createdAt || +x.upd || 0;
       if (!had) {
         if (!by || created < recentMs) continue;
+        /* an edited expense/payment is never "new" (its history has more than the first "Added" entry) */
+        if (col === 'expenses' && ((x.history && x.history.length > 1) || !x.createdAt || +x.createdAt < recentMs)) continue;
         if (col === 'events') send(to, 'newEvent', '📅 ' + who + ' added an event', x.title + (isDate(x.date) ? ' · ' + mdw(x.date) + (x.time ? ' ' + t12(x.time) : '') : ''), 'n' + x.id);
         else if (col === 'todos') send(to, 'newTask', '✅ ' + who + ' added a task', x.text + (isDate(x.due) ? ' · due ' + md(x.due) : ''), 'n' + x.id);
         else if (col === 'buys') send(to, 'newTask', '🛒 ' + who + ' added to Shopping', x.text + (x.note ? ' · ' + x.note : ''), 'n' + x.id);
