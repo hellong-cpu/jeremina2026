@@ -1698,8 +1698,8 @@ var tt=null;
 function toast(msg){var el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){el.classList.remove('show')},2000)}
 
 /* ================= Version ================= */
-var APPV='35';
-var BUILT='Dec 4, 2026 8:30 AM';
+var APPV='36';
+var BUILT='Dec 17, 2026 9:45 PM';
 var APP_URL='https://hellong-cpu.github.io/jeremina2026/';
 function inviteLink(){return APP_URL+'?join='+spaceId()}
 
@@ -1762,6 +1762,7 @@ function pushStandalone(){return (window.matchMedia&&matchMedia('(display-mode: 
 function pushOK(){return 'Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window}
 function pushRef(){return fsdb.collection('users').doc(user.uid).collection('meta').doc('push')}
 function pushPrefs(){var p={};PUSH_TYPES.forEach(function(g){g[1].forEach(function(t){p[t[0]]=true})});var q=push.data&&push.data.prefs||{};for(var k in q)p[k]=q[k]!==false;return p}
+function pushUA(){var u=navigator.userAgent,dev=pushIOS()?'iPhone/iPad':/Android/.test(u)?'Android':'Computer',b=/SamsungBrowser/.test(u)?'Samsung Internet':/EdgA|Edg\//.test(u)?'Edge':/OPR|Opera/.test(u)?'Opera':/Firefox|FxiOS/.test(u)?'Firefox':navigator.brave?'Brave':/Chrome|CriOS/.test(u)?'Chrome':/Safari/.test(u)?'Safari':'?';var m=u.match(/(?:Chrome|SamsungBrowser|Firefox|Version)\/(\d+)/);return dev+' · '+b+(m?' '+m[1]:'')+(pushStandalone()?' · app':' · tab')}
 function pushKey(t){var h=5381;for(var i=0;i<t.length;i++)h=((h*33)^t.charCodeAt(i))>>>0;return 'k'+h.toString(36)}
 function pushHere(){var k=lsGet('push-tok','');return !!(k&&pushOK()&&Notification.permission==='granted'&&push.data&&push.data.tokens&&push.data.tokens[k])}
 function pushRedraw(){if(form&&form.kind==='settings'&&!sheet.hidden)drawSheetKeep();render()}
@@ -1770,8 +1771,10 @@ function pushLoad(){
   pushRef().get().then(function(d){push.data=d.exists?d.data():{};pushRedraw();
     var k=lsGet('push-tok','');
     if(!(pushOK()&&Notification.permission==='granted'&&k))return;
+    /* the phone itself dropped the push subscription (browser/battery cleanup) → register again now */
+    navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription()}).then(function(sub){if(!sub){push.how='lost-sub';pushRenew()}}).catch(function(){});
     /* sender found this device's token dead → throw it away and get a brand-new one */
-    if((push.data.dead||{})[k]&&!(push.data.tokens||{})[k])pushRenew();
+    if((push.data.dead||{})[k]&&!(push.data.tokens||{})[k]){push.how='dead';pushRenew()}
     /* missing for another reason (e.g. a save was cut off) or once a day → re-save the current token */
     else if(!(push.data.tokens||{})[k]||lsGet('push-day','')!==TODAY)pushToken(false).catch(function(){});
   }).catch(function(){push.loaded=false});
@@ -1794,8 +1797,9 @@ function pushTok2(fresh){
     return firebase.messaging().getToken({vapidKey:VAPID,serviceWorkerRegistration:reg});
   }).then(function(t){
     if(!t)throw new Error('no-token');
-    var k=pushKey(t),old=lsGet('push-tok',''),o={tokens:{}},ua=(pushIOS()?'iPhone/iPad':/Android/.test(navigator.userAgent)?'Android':'Computer');
-    o.tokens[k]={t:t,at:Date.now(),ua:ua};
+    var k=pushKey(t),old=lsGet('push-tok',''),o={tokens:{}},ua=pushUA();
+    var prevT=(push.data&&push.data.tokens&&push.data.tokens[k])||null;
+    o.tokens[k]={t:t,at:Date.now(),ua:ua,since:(prevT&&prevT.since)||Date.now(),v:APPV,how:push.how||'daily'};push.how='';
     if(fresh&&!(push.data&&push.data.prefs))o.prefs=pushPrefs();
     lsSet('push-tok',k);
     var w=pushRef().set(o,{merge:true});
