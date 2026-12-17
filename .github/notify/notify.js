@@ -28,7 +28,7 @@ async function main() {
         if (toks.length) {
           const r = await admin.messaging().sendEach(toks.map(([, v]) => ({ token: v.t, data: TEST ? { title: '💛 Test from Jeremina', body: 'If you can read this, notifications work on this phone.', tag: 'test', url: APP_URL } : { title: 'x' }, webpush: { headers: { Urgency: 'high', TTL: '3600' } } })), !TEST);
           if (TEST) { const d = {}; r.responses.forEach((x, j) => { const c = x.error && x.error.code; if (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token') { d['tokens.' + toks[j][0]] = admin.firestore.FieldValue.delete(); d['dead.' + toks[j][0]] = Date.now(); } }); if (Object.keys(d).length) { await p.ref.update(d); console.log('  removed broken device(s); the app will re-register on next open'); } }
-          r.responses.forEach((x, j) => console.log(`  device ${j + 1} (${toks[j][1].ua || '?'}, app v${toks[j][1].v || '?'}, registered ${new Date(toks[j][1].since || toks[j][1].at || 0).toISOString().slice(0, 16)}, refreshed ${new Date(toks[j][1].at || 0).toISOString().slice(0, 16)}, via ${toks[j][1].how || '?'}): ${x.success ? 'OK' : (x.error && x.error.code)}`));
+          r.responses.forEach((x, j) => console.log(`  device ${j + 1} (${toks[j][1].ua || '?'}, app v${toks[j][1].v || '?'}, registered ${new Date(toks[j][1].since || toks[j][1].at || 0).toISOString().slice(0, 16)}, refreshed ${new Date(toks[j][1].at || 0).toISOString().slice(0, 16)}, via ${toks[j][1].how || '?'}, storage kept: ${toks[j][1].keep ? 'yes' : 'no'}): ${x.success ? 'OK' : (x.error && x.error.code)}`));
         }
       }
     }
@@ -103,7 +103,7 @@ async function main() {
         if (r.success) { stats.sent++; return; }
         stats.failed++;
         const code = r.error && r.error.code;
-        const tk = toks[i][1] || {}; console.log(`  failed: ${m.pref || 'bundle'} → member #${space.members.indexOf(m.to) + 1} (${tk.ua || '?'}, app v${tk.v || '?'}, registered ${tk.since ? Math.round((now - tk.since) / 36e5) + 'h' : '?'} ago, last refresh ${tk.at ? Math.round((now - tk.at) / 6e4) + 'min' : '?'} ago, via ${tk.how || '?'}): ${code}`);
+        const tk = toks[i][1] || {}; console.log(`  failed: ${m.pref || 'bundle'} → member #${space.members.indexOf(m.to) + 1} (${tk.ua || '?'}, app v${tk.v || '?'}, registered ${tk.since ? Math.round((now - tk.since) / 36e5) + 'h' : '?'} ago, last refresh ${tk.at ? Math.round((now - tk.at) / 6e4) + 'min' : '?'} ago, via ${tk.how || '?'}, storage kept: ${tk.keep ? 'yes' : 'no'}): ${code}`);
         if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') { dead['tokens.' + toks[i][0]] = FV.delete(); dead['dead.' + toks[i][0]] = now; }
       });
       if (Object.keys(dead).length) { stats.removed += Object.keys(dead).filter(k => k.startsWith('tokens.')).length; await db.collection('users').doc(m.to).collection('meta').doc('push').update(dead); Object.keys(dead).forEach(k => { if (k.startsWith('tokens.')) delete push[m.to].tokens[k.slice(7)]; }); }
