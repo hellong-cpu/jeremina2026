@@ -97,12 +97,12 @@ function diffChanges(space, known, docs, recentMs) {
         if (!by || created < recentMs) continue;
         /* an edited expense/payment is never "new" (its history has more than the first "Added" entry) */
         if (col === 'expenses' && ((x.history && x.history.length > 1) || !x.createdAt || +x.createdAt < recentMs)) continue;
-        if (col === 'events') send(to, 'newEvent', '📅 ' + who + ' added an event', x.title + (isDate(x.date) ? ' · ' + mdw(x.date) + (x.time ? ' ' + t12(x.time) : '') : ''), 'n' + x.id);
-        else if (col === 'todos') send(to, 'newTask', '✅ ' + who + ' added a task', x.text + (isDate(x.due) ? ' · due ' + md(x.due) : ''), 'n' + x.id);
-        else if (col === 'buys') send(to, 'newTask', '🛒 ' + who + ' added to Shopping', x.text + (x.note ? ' · ' + x.note : ''), 'n' + x.id);
+        if (col === 'events') send(to, 'newEvent', '📅 ' + who + ' added an event', x.title + (isDate(x.date) ? '\n' + mdw(x.date) + (x.time ? ' · ' + t12(x.time) : '') : ''), 'n' + x.id);
+        else if (col === 'todos') send(to, 'newTask', '✅ ' + who + ' added a task', x.text + (isDate(x.due) ? '\nDue ' + md(x.due) : ''), 'n' + x.id);
+        else if (col === 'buys') send(to, 'newTask', '🛒 ' + who + ' added to Shopping', x.text + (x.note ? '\n' + x.note : ''), 'n' + x.id);
         else if (col === 'expenses') {
-          if (x.kind === 'settle') send(to, 'newExpense', '💸 ' + who + ' recorded a payment', yen(x.jpy) + (x.note ? ' · ' + x.note : ''), 'n' + x.id);
-          else send(to, 'newExpense', '💴 ' + who + ' added an expense', (x.title || x.cat || 'Expense') + ' · ' + yen(x.jpy), 'n' + x.id);
+          if (x.kind === 'settle') send(to, 'newExpense', '💸 ' + who + ' recorded a payment', yen(x.jpy) + (x.note ? '\n' + x.note : ''), 'n' + x.id);
+          else send(to, 'newExpense', '💴 ' + who + ' added an expense', (x.title || x.cat || 'Expense') + '\n' + yen(x.jpy), 'n' + x.id);
         } else if (col === 'promises') {
           const need = to.filter(u => !(x.signs && x.signs[u] && x.signs[u].at));
           send(need, 'newPromise', '✍️ ' + who + ' wrote a promise — please sign', prTitle(x), 'n' + x.id);
@@ -128,7 +128,7 @@ function reminders(space, ev, todos, sent, now) {
   const J = jp(now), today = J.day, tomorrow = addDays(today, 1), msgs = [], keys = [];
   const members = (space.members || []).filter(Boolean);
   const list = day => Object.keys(ev).map(id => Object.assign({ id }, ev[id])).filter(e => startsOn(e, day)).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-  const evTxt = e => (e.time ? t12(e.time) + ' ' : '') + e.title;
+  const evTxt = e => (e.time ? t12(e.time) : 'All day') + '   ' + e.title;
 
   /* 1 hour before (timed events, today or just after midnight) */
   for (const day of [today, tomorrow]) for (const e of list(day)) {
@@ -136,7 +136,7 @@ function reminders(space, ev, todos, sent, now) {
     const start = jpAt(day, e.time), key = 'h:' + e.id + ':' + day;
     if (now >= start - 60 * 60e3 && now < start && !sent[key]) {
       const mins = Math.max(1, Math.round((start - now) / 60e3));
-      members.forEach(u => msgs.push({ to: u, pref: 'before1h', title: '⏰ ' + e.title, body: t12(e.time) + ' · in ' + (mins >= 55 ? '1 hour' : mins + ' min'), tag: key, check: e.id }));
+      members.forEach(u => msgs.push({ to: u, pref: 'before1h', title: '⏰ ' + t12(e.time) + '   ' + e.title, body: 'Starts in ' + (mins >= 55 ? '1 hour' : mins + ' min'), tag: key, check: e.id }));
       keys.push(key);
     }
   }
@@ -147,18 +147,15 @@ function reminders(space, ev, todos, sent, now) {
     members.forEach(u => {
       const ts = (todos || []).filter(t => !t.done && !t.deleted && isDate(t.due) && t.due <= today && (!t.assignee || t.assignee === 'together' || t.assignee === u));
       if (!evs.length && !ts.length) return;
-      const parts = [];
-      if (evs.length) parts.push(evs.map(evTxt).join(' · '));
-      if (ts.length) parts.push('Tasks: ' + ts.map(t => t.text).join(', '));
-      const head = [evs.length ? evs.length + (evs.length > 1 ? ' events' : ' event') : '', ts.length ? ts.length + (ts.length > 1 ? ' tasks' : ' task') : ''].filter(Boolean).join(', ');
-      msgs.push({ to: u, pref: 'morning', title: '☀️ Today · ' + head, body: cut(parts.join('\n'), 220), tag: 'am:' + today });
+      const lines = evs.map(evTxt).concat(ts.map(t => '☐   ' + t.text));
+      msgs.push({ to: u, pref: 'morning', title: '☀️ Today', body: cut(lines.join('\n'), 400), tag: 'am:' + today });
     });
   }
   /* 9 PM: tomorrow */
   if (J.h >= 21 && !sent['pm:' + today]) {
     keys.push('pm:' + today);
     const evs = list(tomorrow);
-    if (evs.length) members.forEach(u => msgs.push({ to: u, pref: 'eveBefore', title: '🌙 Tomorrow · ' + evs.length + (evs.length > 1 ? ' events' : ' event'), body: cut(evs.map(evTxt).join(' · '), 220), tag: 'pm:' + today }));
+    if (evs.length) members.forEach(u => msgs.push({ to: u, pref: 'eveBefore', title: '🌙 Tomorrow', body: cut(evs.map(evTxt).join('\n'), 400), tag: 'pm:' + today }));
   }
   return { msgs, keys };
 }
