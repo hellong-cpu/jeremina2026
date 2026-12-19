@@ -24,6 +24,8 @@ async function main() {
         const p = await db.collection('users').doc(sp.members[i]).collection('meta').doc('push').get();
         const P = p.exists ? p.data() : {}, toks = Object.entries(P.tokens || {});
         const off = Object.entries(L.prefsOf(P)).filter(([, v]) => v === false).map(([k]) => k);
+        const dead = Object.values(P.dead || {}).map(t => new Date(+t).toISOString().slice(0, 16)).sort();
+        if (dead.length) console.log(`member #${i + 1}: devices marked broken at: ${dead.slice(-6).join(', ')} (total ${dead.length})`);
         console.log(`member #${i + 1}: ${toks.length} device(s) [${toks.map(([, v]) => (v && v.ua) || '?').join(', ')}], turned off: ${off.join(', ') || 'none'}`);
         if (toks.length) {
           const r = await admin.messaging().sendEach(toks.map(([, v]) => ({ token: v.t, data: TEST ? { title: '💛 Test from Jeremina', body: 'If you can read this, notifications work on this phone.', tag: 'test', url: APP_URL } : { title: 'x' }, webpush: { headers: { Urgency: 'high', TTL: '3600' } } })), !TEST);
